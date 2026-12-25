@@ -1,0 +1,36 @@
+name: Deploy to staging (test.heirbaut.nl)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.BASE_URL }}
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/deploy-hugo
+        with:
+          hugo-env: ${{ vars.HUGO_ENV }}
+          base-url: ${{ vars.BASE_URL }}
+          ssh-host: ${{ vars.SSH_HOST }}
+          ssh-port: ${{ vars.SSH_PORT || '22' }}
+          ssh-user: ${{ vars.SSH_USER }}
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          ssh-known-hosts: ${{ vars.SSH_KNOWN_HOSTS }}
+          deploy-path: ${{ vars.DEPLOY_PATH }}

@@ -1,0 +1,101 @@
+name: Deploy Hugo site
+description: Build a Hugo site and deploy it via rsync over SSH.
+inputs:
+  hugo-env:
+    description: Hugo build environment.
+    required: true
+  base-url:
+    description: Public base URL of the site.
+    required: true
+  ssh-host:
+    description: SSH server hostname.
+    required: true
+  ssh-port:
+    description: SSH server port.
+    required: false
+    default: '22'
+  ssh-user:
+    description: SSH username.
+    required: true
+  ssh-private-key:
+    description: SSH private key for deployment.
+    required: true
+  ssh-known-hosts:
+    description: Trusted SSH known_hosts entries for the SSH server.
+    required: true
+  deploy-path:
+    description: Remote directory to mirror the built site to.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        HUGO_ENV: ${{ inputs.hugo-env }}
+        BASE_URL: ${{ inputs.base-url }}
+        SSH_HOST: ${{ inputs.ssh-host }}
+        SSH_PORT: ${{ inputs.ssh-port }}
+        SSH_USER: ${{ inputs.ssh-user }}
+        SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
+        SSH_KNOWN_HOSTS: ${{ inputs.ssh-known-hosts }}
+        DEPLOY_PATH: ${{ inputs.deploy-path }}
+      run: |
+        set -euo pipefail
+        for var in HUGO_ENV BASE_URL SSH_HOST SSH_PORT SSH_USER SSH_PRIVATE_KEY SSH_KNOWN_HOSTS DEPLOY_PATH; do
+          if [[ -z "${!var:-}" ]]; then
+            printf 'Missing required environment variable: %s\n' "$var" >&2
+            exit 1
+          fi
+        done
+        if [[ ! "$SSH_PORT" =~ ^[0-9]+$ ]]; then
+          printf 'SSH_PORT must contain only digits.\n' >&2
+          exit 1
+        fi
+        if [[ -z "${DEPLOY_PATH%/}" ]]; then
+          printf 'DEPLOY_PATH must not be /.\n' >&2
+          exit 1
+        fi
+
+    - uses: ./.github/actions/setup-hugo
+
+    - name: Build site
+      shell: bash
+      env:
+        HUGO_ENV: ${{ inputs.hugo-env }}
+        BASE_URL: ${{ inputs.base-url }}
+      run: hugo --minify --cleanDestinationDir --environment "$HUGO_ENV" --baseURL "$BASE_URL"
+
+    - name: Deploy via rsync over SSH
+      shell: bash
+      env:
+        SSH_HOST: ${{ inputs.ssh-host }}
+        SSH_PORT: ${{ inputs.ssh-port }}
+        SSH_USER: ${{ inputs.ssh-user }}
+        SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
+        SSH_KNOWN_HOSTS: ${{ inputs.ssh-known-hosts }}
+        DEPLOY_PATH: ${{ inputs.deploy-path }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+        trap 'rm -f "$HOME/.ssh/deploy_key"' EXIT
+        printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+        chmod 600 "$HOME/.ssh/known_hosts"
+        printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/deploy_key"
+        chmod 600 "$HOME/.ssh/deploy_key"
+        remote_path="${DEPLOY_PATH%/}"
+        ssh_cmd=(
+          ssh
+          -i "$HOME/.ssh/deploy_key"
+          -p "$SSH_PORT"
+          -o BatchMode=yes
+          -o IdentitiesOnly=yes
+          -o StrictHostKeyChecking=yes
+          -o UserKnownHostsFile="$HOME/.ssh/known_hosts"
+        )
+        "${ssh_cmd[@]}" "$SSH_USER@$SSH_HOST" -- "test -d $(printf '%q' "$remote_path")"
+        rsync -rlz --checksum --delay-updates --delete-after --itemize-changes \
+          --exclude='/.well-known/' \
+          --exclude='.htaccess' \
+          -e "${ssh_cmd[*]}" \
+          public/ "$SSH_USER@$SSH_HOST:$remote_path/"

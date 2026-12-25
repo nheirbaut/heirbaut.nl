@@ -63,9 +63,9 @@ We gebruiken `htmltest` (Go binary, geen Node):
 - CI: `.github/workflows/ci.yml`
   - build: `hugo --minify`
   - checks: `htmltest`
-- Deploy: `.github/workflows/deploy.yml`
-  - triggert na succesvolle CI op `main`
-  - deployt `public/` naar GitHub Pages via de officiële Pages Actions
+- Deploy naar staging: `.github/workflows/deploy-staging.yml` deployt bij een push naar `main` naar `test.heirbaut.nl` (kan ook handmatig).
+- Deploy naar productie: `.github/workflows/deploy-production.yml` deployt alleen handmatig naar `www.heirbaut.nl` nadat CI en staging voor dezelfde commit geslaagd zijn.
+- Beide workflows deployen `public/` via `rsync` over SSH en verwijderen ook oude bestanden. Stel per GitHub Environment (`staging`/`production`) de variabelen `BASE_URL`, `HUGO_ENV`, `SSH_HOST`, `SSH_PORT` (standaard `22`), `SSH_USER`, `SSH_KNOWN_HOSTS` en `DEPLOY_PATH` in, plus het secret `SSH_PRIVATE_KEY`.
 
 ## Update-procedure
 
@@ -73,7 +73,7 @@ We gebruiken `htmltest` (Go binary, geen Node):
 
 1. Pas de versie aan in:
    - `.devcontainer/Dockerfile` (`HUGO_VERSION`)
-   - `.github/workflows/ci.yml` en `.github/workflows/deploy.yml` (`HUGO_VERSION`)
+   - `.github/actions/setup-hugo/action.yml` (`hugo-version`)
 2. Build + checks:
    - `hugo --minify`
    - `htmltest`
@@ -90,10 +90,10 @@ In de devcontainer, met de gewenste versie in plaats van `v5.2.1`:
 ## Rollback
 
 - Config/content fout: revert de commit(s) en push naar `main`.
-- Deploy stoppen: disable de workflow “Deploy (GitHub Pages)” in GitHub Actions.
-- Terug naar vorige site: revert naar een commit waarvan CI groen was (Pages deployt dan opnieuw).
+- Deploy stoppen: disable de betreffende deployworkflow (staging of productie) in GitHub Actions.
+- Terug naar vorige site: revert de wijzigingen en push naar `main` om staging opnieuw te deployen. Start daarna de productieworkflow handmatig zodra CI en staging voor de revertcommit groen zijn.
 
 ## Troubleshooting
 
 - Module download issues: `hugo mod clean` en daarna opnieuw `hugo --minify`.
-- Verkeerde baseURL op Pages: check `baseURL` in `config/_default/hugo.toml` en de deploy build stap (die zet baseURL automatisch naar de Pages URL).
+- Verkeerde baseURL: check `baseURL` in `config/_default/hugo.toml` en de deploy build stap.
