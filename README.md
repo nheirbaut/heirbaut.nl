@@ -60,11 +60,11 @@ We gebruiken `htmltest` (Go binary, geen Node):
 
 ## CI/CD (GitHub Actions)
 
-- CI: `.github/workflows/ci.yml`
+- CI & staging: `.github/workflows/ci.yml`
   - build: `hugo --minify`
   - checks: `htmltest`
-- Deploy naar staging: `.github/workflows/deploy-staging.yml` deployt bij een push naar `main` naar `test.heirbaut.nl` (kan ook handmatig).
-- Deploy naar productie: `.github/workflows/deploy-production.yml` deployt alleen handmatig naar `www.heirbaut.nl` nadat CI en staging voor dezelfde commit geslaagd zijn.
+  - deployt bij een push naar `main` of een handmatige run op `main` naar `test.heirbaut.nl`, pas nadat `htmltest` geslaagd is.
+- Deploy naar productie: `.github/workflows/deploy-production.yml` deployt alleen handmatig naar `www.heirbaut.nl` nadat `ci.yml` op `main` voor dezelfde commit geslaagd is.
 - Beide workflows deployen `public/` via `rsync` over SSH en verwijderen ook oude bestanden. Stel per GitHub Environment (`staging`/`production`) de variabelen `BASE_URL`, `HUGO_ENV`, `SSH_HOST`, `SSH_PORT` (standaard `22`), `SSH_USER`, `SSH_KNOWN_HOSTS` en `DEPLOY_PATH` in, plus het secret `SSH_PRIVATE_KEY`.
 
 ## Update-procedure
@@ -90,8 +90,8 @@ In de devcontainer, met de gewenste versie in plaats van `v5.2.1`:
 ## Rollback
 
 - Config/content fout: revert de commit(s) en push naar `main`.
-- Deploy stoppen: disable de betreffende deployworkflow (staging of productie) in GitHub Actions.
-- Terug naar vorige site: revert de wijzigingen en push naar `main` om staging opnieuw te deployen. Start daarna de productieworkflow handmatig zodra CI en staging voor de revertcommit groen zijn.
+- Deploy stoppen: disable de betreffende workflow (`CI & Staging` of de productieworkflow) in GitHub Actions.
+- Terug naar vorige site: revert de wijzigingen en push naar `main` om staging opnieuw te deployen nadat `htmltest` geslaagd is. Start daarna de productieworkflow handmatig zodra `ci.yml` op `main` voor de revertcommit groen is.
 
 ## Troubleshooting
 

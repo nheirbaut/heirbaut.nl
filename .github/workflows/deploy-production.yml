@@ -24,14 +24,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for wf in ci.yml deploy-staging.yml; do
-            count=$(gh api --jq '.total_count' \
-              "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/runs?head_sha=${GITHUB_SHA}&status=success&per_page=1")
-            if [[ "$count" -lt 1 ]]; then
-              printf 'Commit %s has not passed %s. Wait for it to succeed before deploying to production.\n' "$GITHUB_SHA" "$wf" >&2
-              exit 1
-            fi
-          done
+          count=$(gh api --jq '[.workflow_runs[] | select(.event != "pull_request")] | length' \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&status=success&per_page=100")
+          if [[ "$count" -lt 1 ]]; then
+            printf 'Commit %s has not passed CI and staging (ci.yml on main). Wait for it to succeed before deploying to production.\n' "$GITHUB_SHA" >&2
+            exit 1
+          fi
 
       - name: Checkout
         uses: actions/checkout@v7
